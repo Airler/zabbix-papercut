@@ -1,0 +1,823 @@
+zabbix_export:
+  version: '8.0'
+  template_groups:
+    - uuid: a571c0d144b14fd4a87a9d9b2aa9fcd6
+      name: Applications
+  host_groups:
+    - uuid: f2481361f99448eea617b7b1d4765566
+      name: 'Discovered hosts'
+    - uuid: 60f1dce8720d41eab748470cd7d4746e
+      name: Printers
+  templates:
+    - uuid: f0fb860658094c05b127d07c0d8a07f0
+      template: 'PaperCut by HTTP'
+      name: 'PaperCut by HTTP'
+      vendor:
+        name: 'Torben Erler (Airler)'
+        version: 8.0-1
+      description: 'Zabbix monitoring template to monitor PaperCut MF/NG without agent config customizations or external scripts.'
+      groups:
+        - name: Applications
+      items:
+        - uuid: f84c0c636a1a414e9f5b2bfaa3b198da
+          name: 'PaperCut API: Monitoring'
+          type: HTTP_AGENT
+          key: papercut.api
+          history: '0'
+          value_type: TEXT
+          description: 'Master Item'
+          timeout: 3s
+          url: '{$PAPERCUT.SCHEME}://{HOST.CONN}:{$PAPERCUT.PORT}/api/health'
+          headers:
+            - name: Authorization
+              value: '{$PAPERCUT.AUTHKEY}'
+          tags:
+            - tag: component
+              value: raw
+        - uuid: d730a9a8109048f6a8c6a0671a29e50e
+          name: 'PaperCut API: Devices'
+          type: HTTP_AGENT
+          key: papercut.api.devices
+          history: '0'
+          value_type: TEXT
+          description: 'Master Item'
+          timeout: 3s
+          url: '{$PAPERCUT.SCHEME}://{HOST.CONN}:{$PAPERCUT.PORT}/api/health/devices'
+          headers:
+            - name: Authorization
+              value: '{$PAPERCUT.AUTHKEY}'
+          tags:
+            - tag: component
+              value: raw
+        - uuid: 24fb872d30004e5e9241df38f7bcd335
+          name: 'PaperCut API: Printers'
+          type: HTTP_AGENT
+          key: papercut.api.printers
+          history: '0'
+          value_type: TEXT
+          description: 'Master Item'
+          timeout: 3s
+          url: '{$PAPERCUT.SCHEME}://{HOST.CONN}:{$PAPERCUT.PORT}/api/health/printers'
+          headers:
+            - name: Authorization
+              value: '{$PAPERCUT.AUTHKEY}'
+          tags:
+            - tag: component
+              value: raw
+        - uuid: 2e8aee818bc541049280b73568d902e6
+          name: 'PaperCut printed pages in the last 60 minutes'
+          type: HTTP_AGENT
+          key: papercut.api.stats.recentPagesCount
+          delay: 10m
+          description: 'The number of pages printed by Papercut in the last 60 minutes. This number will be checked every 10 minutes'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.recentPagesCount
+          timeout: 3s
+          url: '{$PAPERCUT.SCHEME}://{HOST.CONN}:{$PAPERCUT.PORT}/api/stats/recent-pages-count'
+          query_fields:
+            - name: minutes
+              value: '60'
+          headers:
+            - name: Authorization
+              value: '{$PAPERCUT.AUTHKEY}'
+          tags:
+            - tag: component
+              value: application
+          triggers:
+            - uuid: 93a95af91a9f4d0398b6b46aea35761e
+              expression: 'nodata(/PaperCut by HTTP/papercut.api.stats.recentPagesCount,{$PAPERCUT.NODATA.TIMEOUT})=1'
+              name: 'PaperCut is not available'
+              event_name: 'PaperCut is not available (or nodata for {$PAPERCUT.NODATA.TIMEOUT})'
+              priority: AVERAGE
+              manual_close: 'YES'
+              dependencies:
+                - name: 'PaperCut API not reachable'
+                  expression: 'min(/PaperCut by HTTP/web.test.fail[PaperCut Status],#3)>0'
+              tags:
+                - tag: scope
+                  value: availability
+        - uuid: f9abf6737fbb4199ba66317b0ed667ee
+          name: 'PaperCut Database Active Connections'
+          type: DEPENDENT
+          key: papercut.database.activeConnections
+          description: 'Active number of Database Connections'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.database.activeConnections
+          master_item:
+            key: papercut.api
+          tags:
+            - tag: component
+              value: database
+        - uuid: acb53d63f70e4d8daf8d3df923b23b4c
+          name: 'PaperCut Database Active Connections Percentage'
+          type: DEPENDENT
+          key: papercut.database.activeConnections.percentage
+          value_type: FLOAT
+          units: '%'
+          preprocessing:
+            - type: JAVASCRIPT
+              parameters:
+                - |
+                  var db = JSON.parse(value).database;
+                  return db.maxConnections > 0 ? db.activeConnections / db.maxConnections * 100 : 0;
+          master_item:
+            key: papercut.api
+          tags:
+            - tag: component
+              value: database
+          triggers:
+            - uuid: 705047d698bf4c018127b7d5dcafe64a
+              expression: 'min(/PaperCut by HTTP/papercut.database.activeConnections.percentage,5m)>{$PAPERCUT.DB.CONN.MAX.WARN}'
+              name: 'PaperCut Active database Connections > {$PAPERCUT.DB.CONN.MAX.WARN}%'
+              priority: WARNING
+              description: 'Active database connections have been above {$PAPERCUT.DB.CONN.MAX.WARN}% of the maximum for 5 minutes.'
+              dependencies:
+                - name: 'PaperCut is not available'
+                  expression: 'nodata(/PaperCut by HTTP/papercut.api.stats.recentPagesCount,{$PAPERCUT.NODATA.TIMEOUT})=1'
+              tags:
+                - tag: scope
+                  value: capacity
+        - uuid: fa8f4c08b88f4e9d951902f85b5a46a5
+          name: 'PaperCut Database Max Connections'
+          type: DEPENDENT
+          key: papercut.database.maxConnections
+          description: 'Maximum number of Database Connections'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.database.maxConnections
+          master_item:
+            key: papercut.api
+          tags:
+            - tag: component
+              value: database
+        - uuid: b37f86bbec944c9895b9da96958532a8
+          name: 'PaperCut Database Status'
+          type: DEPENDENT
+          key: papercut.database.status
+          value_type: TEXT
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.database.status
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 6h
+          master_item:
+            key: papercut.api
+          tags:
+            - tag: component
+              value: database
+            - tag: component
+              value: health
+          triggers:
+            - uuid: 5c4babb7352f4048bddb3ccd70b586e5
+              expression: 'last(/PaperCut by HTTP/papercut.database.status)<>"OK"'
+              name: 'PaperCut Database Status not OK'
+              priority: DISASTER
+              description: |
+                Database status is not OK! 
+                Check Database!
+              dependencies:
+                - name: 'PaperCut is not available'
+                  expression: 'nodata(/PaperCut by HTTP/papercut.api.stats.recentPagesCount,{$PAPERCUT.NODATA.TIMEOUT})=1'
+              tags:
+                - tag: scope
+                  value: availability
+        - uuid: 21e07e0f79ae480385530d429caad274
+          name: 'PaperCut Devices in Error'
+          type: DEPENDENT
+          key: papercut.devices.inErrorCount
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.devices.inErrorCount
+          master_item:
+            key: papercut.api
+          tags:
+            - tag: component
+              value: application
+            - tag: component
+              value: health
+        - uuid: 50d7936305aa47c6898b5e583c3fe509
+          name: 'PaperCut Devices in Error Percentage'
+          type: DEPENDENT
+          key: papercut.devices.inErrorPercentage
+          units: '%'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.devices.inErrorPercentage
+          master_item:
+            key: papercut.api
+          tags:
+            - tag: component
+              value: application
+            - tag: component
+              value: health
+          triggers:
+            - uuid: 33d26321e55c42cfb2986913e7d1bf41
+              expression: 'min(/PaperCut by HTTP/papercut.devices.inErrorPercentage,15m)>{$PAPERCUT.DEVICES.ERROR.MAX.WARN}'
+              name: 'PaperCut: more than {$PAPERCUT.DEVICES.ERROR.MAX.WARN}% of devices in error'
+              priority: WARNING
+              dependencies:
+                - name: 'PaperCut is not available'
+                  expression: 'nodata(/PaperCut by HTTP/papercut.api.stats.recentPagesCount,{$PAPERCUT.NODATA.TIMEOUT})=1'
+              tags:
+                - tag: scope
+                  value: availability
+        - uuid: 58f7fa0aa40e40e2806b767784b65f02
+          name: 'PaperCut Devices Count'
+          type: DEPENDENT
+          key: papercut.devices.total
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.devices.count
+          master_item:
+            key: papercut.api
+          tags:
+            - tag: component
+              value: application
+        - uuid: 5aab2fcbbbb84ef6b2ce86f98df8227d
+          name: 'PaperCut Maintenance Remaining Days'
+          type: DEPENDENT
+          key: papercut.license.upgradeAssuranceRemainingDays
+          units: s
+          description: 'This item will Check how many days there are still Left before the Papercut maintenance will stop working. This is updated once every Hour'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.license.upgradeAssuranceRemainingDays
+            - type: MULTIPLIER
+              parameters:
+                - '86400'
+          master_item:
+            key: papercut.api
+          tags:
+            - tag: component
+              value: application
+            - tag: component
+              value: health
+          triggers:
+            - uuid: 69f818aebc3f49a5b387cbdb60cda61a
+              expression: 'last(/PaperCut by HTTP/papercut.license.upgradeAssuranceRemainingDays)<{$PAPERCUT.MAINT.EXPIRE.AVG}'
+              name: 'PaperCut Maintenance due to expire in {$PAPERCUT.MAINT.EXPIRE.AVG}'
+              priority: AVERAGE
+              dependencies:
+                - name: 'PaperCut is not available'
+                  expression: 'nodata(/PaperCut by HTTP/papercut.api.stats.recentPagesCount,{$PAPERCUT.NODATA.TIMEOUT})=1'
+              tags:
+                - tag: scope
+                  value: notice
+            - uuid: b5c7e131348f4985b6af56cb173d0a0c
+              expression: 'last(/PaperCut by HTTP/papercut.license.upgradeAssuranceRemainingDays)<{$PAPERCUT.MAINT.EXPIRE.WARN}'
+              name: 'PaperCut Maintenance due to expire in {$PAPERCUT.MAINT.EXPIRE.WARN}'
+              priority: WARNING
+              dependencies:
+                - name: 'PaperCut is not available'
+                  expression: 'nodata(/PaperCut by HTTP/papercut.api.stats.recentPagesCount,{$PAPERCUT.NODATA.TIMEOUT})=1'
+                - name: 'PaperCut Maintenance due to expire in {$PAPERCUT.MAINT.EXPIRE.AVG}'
+                  expression: 'last(/PaperCut by HTTP/papercut.license.upgradeAssuranceRemainingDays)<{$PAPERCUT.MAINT.EXPIRE.AVG}'
+              tags:
+                - tag: scope
+                  value: notice
+        - uuid: f94c9c746a0f4b13a6f4559912dbb9e7
+          name: 'PaperCut Valid License'
+          type: DEPENDENT
+          key: papercut.license.valid
+          value_type: TEXT
+          description: |
+            This Item checks the License on the Papercut Server
+            it will verify once every Hour if the License is still Valid.
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.license.valid
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 6h
+          master_item:
+            key: papercut.api
+          tags:
+            - tag: component
+              value: application
+            - tag: component
+              value: health
+          triggers:
+            - uuid: 3d9e0b0fd58f4029850666532a2b15f1
+              expression: 'last(/PaperCut by HTTP/papercut.license.valid)<>"true"'
+              name: 'PaperCut License not valid'
+              priority: AVERAGE
+              description: 'Trigger will recover once the license is Valid'
+              dependencies:
+                - name: 'PaperCut is not available'
+                  expression: 'nodata(/PaperCut by HTTP/papercut.api.stats.recentPagesCount,{$PAPERCUT.NODATA.TIMEOUT})=1'
+              tags:
+                - tag: scope
+                  value: availability
+        - uuid: d606f86d6d344c619bccefc96645930b
+          name: 'PaperCut Held Jobs Count'
+          type: DEPENDENT
+          key: papercut.printers.heldJobCountTotal
+          description: 'The number Jobs in the Queue that Papercut reported in the last 10 minutes. This number will be updated every 5 minutes'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.printers.heldJobCountTotal
+          master_item:
+            key: papercut.api
+          tags:
+            - tag: component
+              value: application
+        - uuid: 45a0241671db4312996a72098b06db55
+          name: 'PaperCut Held Jobs Count Max'
+          type: DEPENDENT
+          key: papercut.printers.heldJobsCountMax
+          description: 'The number Jobs in the Queue that Papercut reported in the last 10 minutes. This number will be updated every 5 minutes'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.printers.heldJobsCountMax
+          master_item:
+            key: papercut.api
+          tags:
+            - tag: component
+              value: application
+        - uuid: cac3a0dbd2c0406481f16267ab39beea
+          name: 'PaperCut Printers in Error'
+          type: DEPENDENT
+          key: papercut.printers.inErrorCount
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.printers.inErrorCount
+          master_item:
+            key: papercut.api
+          tags:
+            - tag: component
+              value: application
+            - tag: component
+              value: health
+        - uuid: f34be7fb9c744c89acbfbf8eb2460835
+          name: 'PaperCut Printers in Error Percentage'
+          type: DEPENDENT
+          key: papercut.printers.inErrorPercentage
+          units: '%'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.printers.inErrorPercentage
+          master_item:
+            key: papercut.api
+          tags:
+            - tag: component
+              value: application
+            - tag: component
+              value: health
+          triggers:
+            - uuid: d49d808932c043208435dc859159cb6f
+              expression: 'min(/PaperCut by HTTP/papercut.printers.inErrorPercentage,15m)>{$PAPERCUT.PRINTERS.ERROR.MAX.WARN}'
+              name: 'PaperCut: more than {$PAPERCUT.PRINTERS.ERROR.MAX.WARN}% of printers in error'
+              priority: WARNING
+              dependencies:
+                - name: 'PaperCut is not available'
+                  expression: 'nodata(/PaperCut by HTTP/papercut.api.stats.recentPagesCount,{$PAPERCUT.NODATA.TIMEOUT})=1'
+              tags:
+                - tag: scope
+                  value: availability
+        - uuid: 7152c92314774088bad971863d5d2b21
+          name: 'PaperCut Printers Count'
+          type: DEPENDENT
+          key: papercut.printers.total
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.printers.count
+          master_item:
+            key: papercut.api
+          tags:
+            - tag: component
+              value: application
+        - uuid: ff4f4a010533472bba1ae842795bc6fb
+          name: 'PaperCut Disk Space Free'
+          type: DEPENDENT
+          key: papercut.system.diskspace.free
+          value_type: FLOAT
+          units: B
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.applicationServer.systemMetrics.diskSpaceFreeMB
+            - type: MULTIPLIER
+              parameters:
+                - '1000000'
+          master_item:
+            key: papercut.api
+          tags:
+            - tag: component
+              value: storage
+          triggers:
+            - uuid: 86df5b0fcd114b93bd3de9d7f971e005
+              expression: 'max(/PaperCut by HTTP/papercut.system.diskspace.free,600s)<{$PAPERCUT.DISK.FREE.MIN.CRIT}'
+              recovery_mode: RECOVERY_EXPRESSION
+              recovery_expression: 'min(/PaperCut by HTTP/papercut.system.diskspace.free,600s)>{$PAPERCUT.DISK.FREE.MIN.CRIT}'
+              name: 'Free Space on {HOST.NAME} < {$PAPERCUT.DISK.FREE.MIN.CRIT}'
+              priority: HIGH
+              description: |
+                During 10 minutes the free space on the system was continuously less than {$PAPERCUT.DISK.FREE.MIN.CRIT}.
+                
+                Trigger will recover once the free space has been above {$PAPERCUT.DISK.FREE.MIN.CRIT} for 10 minutes.
+              dependencies:
+                - name: 'PaperCut is not available'
+                  expression: 'nodata(/PaperCut by HTTP/papercut.api.stats.recentPagesCount,{$PAPERCUT.NODATA.TIMEOUT})=1'
+              tags:
+                - tag: scope
+                  value: capacity
+        - uuid: 7e4874d6532e4469b1b0dc895e912ed2
+          name: 'PaperCut DiskSpace Used'
+          type: DEPENDENT
+          key: papercut.system.diskspace.used
+          value_type: FLOAT
+          units: '%'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.applicationServer.systemMetrics.diskSpaceUsedPercentage
+          master_item:
+            key: papercut.api
+          tags:
+            - tag: component
+              value: storage
+          triggers:
+            - uuid: 9473106149674cc99c7100f39a4d0a5a
+              expression: 'min(/PaperCut by HTTP/papercut.system.diskspace.used,15m)>{$PAPERCUT.DISK.UTIL.MAX.WARN}'
+              name: 'PaperCut disk space usage high (>{$PAPERCUT.DISK.UTIL.MAX.WARN}%)'
+              priority: WARNING
+              dependencies:
+                - name: 'Free Space on {HOST.NAME} < {$PAPERCUT.DISK.FREE.MIN.CRIT}'
+                  expression: 'max(/PaperCut by HTTP/papercut.system.diskspace.free,600s)<{$PAPERCUT.DISK.FREE.MIN.CRIT}'
+                  recovery_expression: 'min(/PaperCut by HTTP/papercut.system.diskspace.free,600s)>{$PAPERCUT.DISK.FREE.MIN.CRIT}'
+              tags:
+                - tag: scope
+                  value: capacity
+        - uuid: 8595cb653bb9405aad0aa483193d13e4
+          name: 'PaperCut JVM Memory Used Percentage'
+          type: DEPENDENT
+          key: papercut.system.jvmMemoryUsed
+          value_type: FLOAT
+          units: '%'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.applicationServer.systemMetrics.jvmMemoryUsedPercentage
+          master_item:
+            key: papercut.api
+          tags:
+            - tag: component
+              value: memory
+          triggers:
+            - uuid: a3d632d1192640a18b7041e91174cf5a
+              expression: 'min(/PaperCut by HTTP/papercut.system.jvmMemoryUsed,15m)>{$PAPERCUT.JVM.MEM.MAX.WARN}'
+              name: 'PaperCut JVM memory usage high (>{$PAPERCUT.JVM.MEM.MAX.WARN}% for 15m)'
+              priority: WARNING
+              dependencies:
+                - name: 'PaperCut is not available'
+                  expression: 'nodata(/PaperCut by HTTP/papercut.api.stats.recentPagesCount,{$PAPERCUT.NODATA.TIMEOUT})=1'
+              tags:
+                - tag: scope
+                  value: performance
+        - uuid: 89e82fa318d64387b6a379dc81170961
+          name: 'PaperCut Uptime'
+          type: DEPENDENT
+          key: papercut.system.uptimeHours
+          value_type: FLOAT
+          units: uptime
+          description: 'Uptime of the Papercut server. This value will be update once every hour'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.applicationServer.systemMetrics.uptimeHours
+            - type: MULTIPLIER
+              parameters:
+                - '3600'
+          master_item:
+            key: papercut.api
+          tags:
+            - tag: component
+              value: application
+          triggers:
+            - uuid: 8a275a78983344f2b0b92b3313b1bfa7
+              expression: 'change(/PaperCut by HTTP/papercut.system.uptimeHours)<0'
+              name: 'PaperCut has been restarted'
+              priority: INFO
+              manual_close: 'YES'
+              tags:
+                - tag: scope
+                  value: notice
+        - uuid: 6fbee412c2a3486b85dd75ea208e0f19
+          name: 'PaperCut Version'
+          type: DEPENDENT
+          key: papercut.system.version
+          value_type: TEXT
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.applicationServer.systemInfo.version
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 6h
+          master_item:
+            key: papercut.api
+          tags:
+            - tag: component
+              value: application
+          triggers:
+            - uuid: 3557bbab061748998f92a51f54c954cb
+              expression: 'change(/PaperCut by HTTP/papercut.system.version)=1 and length(last(/PaperCut by HTTP/papercut.system.version))>0'
+              recovery_mode: NONE
+              name: 'PaperCut Version has changed'
+              event_name: 'PaperCut Version has changed (new version: {ITEM.VALUE})'
+              priority: INFO
+              description: 'PaperCut version has changed. Ack to close.'
+              manual_close: 'YES'
+              dependencies:
+                - name: 'PaperCut is not available'
+                  expression: 'nodata(/PaperCut by HTTP/papercut.api.stats.recentPagesCount,{$PAPERCUT.NODATA.TIMEOUT})=1'
+              tags:
+                - tag: scope
+                  value: notice
+      discovery_rules:
+        - uuid: 30a0283d2d964388ac0b70b82256fbe1
+          name: 'PaperCut device discovery'
+          type: DEPENDENT
+          key: papercut.device.discovery
+          lifetime: 30d
+          enabled_lifetime_type: DISABLE_NEVER
+          item_prototypes:
+            - uuid: 6ed9f65e98ab4705b5a5b7a9e7add305
+              name: 'Device {#DEVICE_NAME}: Status Description'
+              type: DEPENDENT
+              key: 'papercut.device.status.description["{#DEVICE_NAME}"]'
+              value_type: TEXT
+              preprocessing:
+                - type: JSONPATH
+                  parameters:
+                    - '$.devices[?(@.name == "{#DEVICE_NAME}")].state.statusDescription.first()'
+              master_item:
+                key: papercut.api.devices
+              tags:
+                - tag: component
+                  value: device
+                - tag: component
+                  value: health
+                - tag: device
+                  value: '{#DEVICE_NAME}'
+            - uuid: 1b1be7af45a846179b33c2324db68612
+              name: 'Device {#DEVICE_NAME}: Status'
+              type: DEPENDENT
+              key: 'papercut.device.status["{#DEVICE_NAME}"]'
+              value_type: TEXT
+              preprocessing:
+                - type: JSONPATH
+                  parameters:
+                    - '$.devices[?(@.name == "{#DEVICE_NAME}")].state.status.first()'
+              master_item:
+                key: papercut.api.devices
+              tags:
+                - tag: component
+                  value: device
+                - tag: component
+                  value: health
+                - tag: device
+                  value: '{#DEVICE_NAME}'
+              trigger_prototypes:
+                - uuid: a535af867d3b445fbab35df9ae2f2eba
+                  expression: 'count(/PaperCut by HTTP/papercut.device.status["{#DEVICE_NAME}"],#5,"ne","OK")=5'
+                  name: 'PaperCut: Device {#DEVICE_NAME} not OK'
+                  priority: INFO
+                  dependencies:
+                    - name: 'PaperCut is not available'
+                      expression: 'nodata(/PaperCut by HTTP/papercut.api.stats.recentPagesCount,{$PAPERCUT.NODATA.TIMEOUT})=1'
+                  tags:
+                    - tag: scope
+                      value: availability
+                - uuid: 89bca6e2fd8d4b4e93ac2c7cea8d9b10
+                  expression: 'count(/PaperCut by HTTP/papercut.device.status["{#DEVICE_NAME}"],#5,"ne","OK")=5 and time() > {$PAPERCUT.NOEVAL.BEFORE} and time() < {$PAPERCUT.NOEVAL.AFTER}'
+                  name: 'PaperCut: Device {#DEVICE_NAME} not OK'
+                  status: DISABLED
+                  priority: INFO
+                  dependencies:
+                    - name: 'PaperCut is not available'
+                      expression: 'nodata(/PaperCut by HTTP/papercut.api.stats.recentPagesCount,{$PAPERCUT.NODATA.TIMEOUT})=1'
+                  tags:
+                    - tag: scope
+                      value: availability
+          master_item:
+            key: papercut.api.devices
+          lld_macro_paths:
+            - lld_macro: '{#DEVICE_NAME}'
+              path: $.name
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.devices
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 6h
+        - uuid: 40f4a8ed0c9940a1ab25680fc2c400a8
+          name: 'PaperCut printer discovery'
+          type: DEPENDENT
+          key: papercut.printer.discovery
+          filter:
+            conditions:
+              - macro: '{#PHYSICAL_PRINTER_ID}'
+                value: '^net://'
+          lifetime: 30d
+          enabled_lifetime_type: DISABLE_NEVER
+          item_prototypes:
+            - uuid: 030287d84b82442e8c1dd605c4cfb179
+              name: 'Printer {#PRINTER_NAME}: Held Jobs'
+              type: DEPENDENT
+              key: 'papercut.printer.heldjobs["{#PRINTER_NAME}"]'
+              preprocessing:
+                - type: JSONPATH
+                  parameters:
+                    - '$.printers[?(@.name == "{#PRINTER_NAME}")].heldJobsCount.first()'
+              master_item:
+                key: papercut.api.printers
+              tags:
+                - tag: component
+                  value: printer
+                - tag: component
+                  value: queue
+                - tag: printer
+                  value: '{#PRINTER_NAME}'
+            - uuid: b26e2c55236d42e5a7ceee3b4d9b304d
+              name: 'Printer {#PRINTER_NAME}: Status'
+              type: DEPENDENT
+              key: 'papercut.printer.status["{#PRINTER_NAME}"]'
+              value_type: CHAR
+              valuemap:
+                name: 'Printer Status'
+              preprocessing:
+                - type: JSONPATH
+                  parameters:
+                    - '$.printers[?(@.name == "{#PRINTER_NAME}")].status.first()'
+              master_item:
+                key: papercut.api.printers
+              tags:
+                - tag: component
+                  value: health
+                - tag: component
+                  value: printer
+                - tag: printer
+                  value: '{#PRINTER_NAME}'
+              trigger_prototypes:
+                - uuid: 2fe1c1ea8aa44a7ba738c4d82e265653
+                  expression: 'count(/PaperCut by HTTP/papercut.printer.status["{#PRINTER_NAME}"],#5,"ne","OK")=5'
+                  name: 'PaperCut: Printer {#PRINTER_NAME} not OK'
+                  priority: WARNING
+                  dependencies:
+                    - name: 'PaperCut is not available'
+                      expression: 'nodata(/PaperCut by HTTP/papercut.api.stats.recentPagesCount,{$PAPERCUT.NODATA.TIMEOUT})=1'
+                  tags:
+                    - tag: scope
+                      value: availability
+                - uuid: b31f84ff1c8a4e77909eac3659bbb805
+                  expression: 'count(/PaperCut by HTTP/papercut.printer.status["{#PRINTER_NAME}"],#5,"ne","OK")=5 and time() > {$PAPERCUT.NOEVAL.BEFORE} and time() < {$PAPERCUT.NOEVAL.AFTER}'
+                  name: 'PaperCut: Printer {#PRINTER_NAME} not OK'
+                  status: DISABLED
+                  priority: WARNING
+                  dependencies:
+                    - name: 'PaperCut is not available'
+                      expression: 'nodata(/PaperCut by HTTP/papercut.api.stats.recentPagesCount,{$PAPERCUT.NODATA.TIMEOUT})=1'
+                  tags:
+                    - tag: scope
+                      value: availability
+          host_prototypes:
+            - uuid: 01a49e1a80b041d7bcae1862ec84649b
+              host: '{{#PHYSICAL_PRINTER_ID}.regsub("net:\/\/(.*)",\1)}'
+              name: '{{#PHYSICAL_PRINTER_ID}.regsub("net:\/\/(.*)",\1)}'
+              inventory_mode: AUTOMATIC
+              group_links:
+                - group:
+                    name: 'Discovered hosts'
+                - group:
+                    name: Printers
+              templates:
+                - name: 'ICMP Ping'
+              tags:
+                - tag: report
+                  value: 'bartsch buerotechnik'
+              custom_interfaces: 'YES'
+              interfaces:
+                - type: SNMP
+                  useip: 'NO'
+                  dns: '{{#PHYSICAL_PRINTER_ID}.regsub("net:\/\/(.*)",\1)}'
+                  port: '161'
+                  details:
+                    community: '{$SNMP_COMMUNITY}'
+          master_item:
+            key: papercut.api.printers
+          lld_macro_paths:
+            - lld_macro: '{#PHYSICAL_PRINTER_ID}'
+              path: $.physicalPrinterId
+            - lld_macro: '{#PRINTER_NAME}'
+              path: $.name
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.printers
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 6h
+      httptests:
+        - uuid: 58feeae1830d473c81db8eabbcdc2acd
+          name: 'PaperCut Status'
+          steps:
+            - name: 'Papercut Status'
+              url: '{$PAPERCUT.SCHEME}://{HOST.CONN}:{$PAPERCUT.PORT}/api/health/status'
+              headers:
+                - name: Authorization
+                  value: '{$PAPERCUT.AUTHKEY}'
+              timeout: '15'
+              status_codes: '200'
+          tags:
+            - tag: component
+              value: health
+      tags:
+        - tag: class
+          value: software
+        - tag: target
+          value: papercut
+      macros:
+        - macro: '{$PAPERCUT.AUTHKEY}'
+          type: SECRET_TEXT
+          description: 'Authorization key for PaperCut instance. See http://localhost:9191/app?service=page/OptionsAdvanced on PaperCut server'
+        - macro: '{$PAPERCUT.DB.CONN.MAX.WARN}'
+          value: '90'
+        - macro: '{$PAPERCUT.DEVICES.ERROR.MAX.WARN}'
+          value: '20'
+        - macro: '{$PAPERCUT.DISK.FREE.MIN.CRIT}'
+          value: 1G
+        - macro: '{$PAPERCUT.DISK.UTIL.MAX.WARN}'
+          value: '90'
+        - macro: '{$PAPERCUT.JVM.MEM.MAX.WARN}'
+          value: '90'
+        - macro: '{$PAPERCUT.MAINT.EXPIRE.AVG}'
+          value: 30d
+        - macro: '{$PAPERCUT.MAINT.EXPIRE.WARN}'
+          value: 60d
+        - macro: '{$PAPERCUT.NODATA.TIMEOUT}'
+          value: 30m
+        - macro: '{$PAPERCUT.NOEVAL.AFTER}'
+          value: '220000'
+          description: 'Do not evaluate triggers after this time'
+        - macro: '{$PAPERCUT.NOEVAL.BEFORE}'
+          value: '070000'
+          description: 'Do not evaluate triggers before this time'
+        - macro: '{$PAPERCUT.PORT}'
+          value: '9191'
+        - macro: '{$PAPERCUT.PRINTERS.ERROR.MAX.WARN}'
+          value: '20'
+        - macro: '{$PAPERCUT.SCHEME}'
+          value: http
+          description: 'http (Port 9191) or https (Port 9192)'
+      valuemaps:
+        - uuid: b911883c31a04f9488df858edc1d6dfe
+          name: 'Printer Status'
+          mappings:
+            - value: OK
+              newvalue: OK
+            - value: PAPER_JAM
+              newvalue: 'Paper Jam'
+            - value: NOT_OK
+              newvalue: 'NOT OK'
+  triggers:
+    - uuid: bffce0d4712548f9821ec9288fcc93ff
+      expression: 'min(/PaperCut by HTTP/web.test.fail[PaperCut Status],#3)>0'
+      name: 'PaperCut API not reachable'
+      event_name: 'PaperCut API not reachable: {?last(/{HOST.HOST}/web.test.error[PaperCut Status])}'
+      priority: HIGH
+      tags:
+        - tag: scope
+          value: availability
+  graphs:
+    - uuid: c024408deadf4abdb63c87abd2b926ed
+      name: 'PaperCut Held Jobs'
+      graph_items:
+        - sortorder: '1'
+          color: 1A7C11
+          item:
+            host: 'PaperCut by HTTP'
+            key: papercut.printers.heldJobCountTotal
+        - sortorder: '2'
+          color: F63100
+          item:
+            host: 'PaperCut by HTTP'
+            key: papercut.printers.heldJobsCountMax
