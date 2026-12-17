@@ -2,7 +2,7 @@
 
 ## Overview
 
-Template for monitoring PaperCut MF and PaperCut NG with Zabbix 8.0 via HTTP agent – without agent configuration customizations or external scripts.
+Template for monitoring PaperCut MF and PaperCut NG with Zabbix 8.0 via HTTP agent â€“ without agent configuration customizations or external scripts.
 
 |Property|Value|
 |--------|-----|
@@ -10,7 +10,6 @@ Template for monitoring PaperCut MF and PaperCut NG with Zabbix 8.0 via HTTP age
 |Template group|Applications|
 |Zabbix version|8.0|
 |Template version|8.0-1|
-|Vendor|Torben Erler (Airler)|
 
 The template uses the PaperCut health API (`/api/health`, `/api/health/devices`, `/api/health/printers`, `/api/health/status`) and the statistics API (`/api/stats/recent-pages-count`). Printers discovered via PaperCut are automatically created as separate Zabbix hosts with an SNMP interface.
 
